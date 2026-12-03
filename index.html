@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MapMinds — 3D Interactive Campus Navigation | SPM Presentation</title>
+<link rel="icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --bg-0:#102035; --bg-1:#17304C; --bg-2:#1F3C5E;
+    --card:rgba(34,58,88,.78); --card-border:rgba(140,205,255,.3);
+    --text:#FFFFFF; --text-dim:#CBDCEE;
+    --blue:#2F80ED; --blue-light:#8FD0FF;
+    --green:#22C55E; --green-soft:#A8F0CE;
+    --red:#C1272D; --amber:#F59E0B; --route:#4cc9f0;
+    --arrow-prev:#8A6486; --arrow-next:#E85FA3;
+    --radius:22px;
+    --sk-card:#1c3554; --sk-ink:#FFFFFF; --sk-dim:#CBDCEE; --sk-soft:#2c4d72;
+    --sk-pri:#4cc9f0; --sk-pri-ink:#07131f; --sk-acc:#22C55E;
+    --sk-track:#2C4D72; --sk-fill:#22C55E; --sk-on-pri:#07131f; --sk-input-width:300px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--bg-0);color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif}
+
+  .blob{position:fixed;border-radius:50%;filter:blur(100px);z-index:0;opacity:.4;pointer-events:none;animation:float 16s ease-in-out infinite}
+  .blob.a{width:440px;height:440px;background:#2F80ED;top:-140px;left:-110px}
+  .blob.b{width:380px;height:380px;background:#22C55E;bottom:-130px;right:-90px;opacity:.24;animation-delay:-6s}
+  .blob.c{width:300px;height:300px;background:#4cc9f0;top:35%;left:58%;opacity:.18;animation-delay:-9s}
+  @keyframes float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(40px,-30px) scale(1.08)}66%{transform:translate(-30px,25px) scale(.95)}}
+  #bg3d{position:fixed;inset:0;z-index:1;opacity:.5}
+  .veil{position:fixed;inset:0;z-index:2;background:radial-gradient(ellipse at center,rgba(16,32,53,.15) 0%,rgba(16,32,53,.7) 100%)}
+
+  .topbar{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:20px 32px;pointer-events:none}
+  .brand{display:flex;align-items:center;gap:12px;pointer-events:auto}
+  .brand img{width:38px;height:38px;border-radius:10px;background:#fff;padding:3px;box-shadow:0 6px 18px rgba(47,128,237,.35)}
+  .brand .name{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.05rem;letter-spacing:.02em}
+  .brand .name span{color:var(--blue-light)}
+  .brand .live{display:inline-flex;align-items:center;gap:7px;margin-left:10px;font-size:.72rem;color:var(--green-soft);background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.3);padding:4px 11px;border-radius:999px}
+  .brand .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .top-actions{display:flex;gap:10px;pointer-events:auto}
+  .icon-btn{width:42px;height:42px;border-radius:12px;border:1px solid var(--card-border);background:var(--card);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .25s ease;backdrop-filter:blur(10px)}
+  .icon-btn:hover{border-color:var(--blue-light);color:var(--blue-light);transform:translateY(-2px)}
+
+  #progress{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,var(--blue),var(--route),var(--green));z-index:50;width:0%;transition:width .5s cubic-bezier(.22,1,.36,1);box-shadow:0 0 12px rgba(76,201,240,.6)}
+
+  .deck{position:relative;z-index:10;height:100%;perspective:1800px}
+  .slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:9vh 8vw 8vh;opacity:0;transform:translateZ(-160px) rotateY(-10deg) scale(.95);transition:opacity .65s ease,transform .65 cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:1}
+  .slide.active{opacity:1;transform:translateZ(0) rotateY(0) scale(1);pointer-events:auto;z-index:10}
+  .slide.exit-left{opacity:0;transform:translateZ(-160px) rotateY(10deg) scale(.95)}
+
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .55s ease,transform .55s cubic-bezier(.22,1,.36,1)}
+  .slide.active .reveal{opacity:1;transform:translateY(0)}
+  .slide.active .reveal:nth-child(1){transition-delay:.08s}
+  .slide.active .reveal:nth-child(2){transition-delay:.16s}
+  .slide.active .reveal:nth-child(3){transition-delay:.24s}
+  .slide.active .reveal:nth-child(4){transition-delay:.32s}
+  .slide.active .reveal:nth-child(5){transition-delay:.40s}
+  .slide.active .reveal:nth-child(6){transition-delay:.48s}
+  .slide.active .reveal:nth-child(7){transition-delay:.56s}
+  .slide.active .reveal:nth-child(8){transition-delay:.64s}
+
+  .kicker{font-family:'Space Grotesk',sans-serif;font-size:.8rem;letter-spacing:.22em;text-transform:uppercase;color:var(--blue-light);margin-bottom:18px;display:flex;align-items:center;gap:12px}
+  .kicker::before{content:"";width:34px;height:2px;background:linear-gradient(90deg,var(--route),transparent);border-radius:2px;box-shadow:0 0 10px var(--route)}
+  h1{font-family:'Space Grotesk',sans-serif;font-size:clamp(2rem,4.6vw,3.4rem);font-weight:700;line-height:1.08;letter-spacing:-.02em}
+  h2{font-family:'Space Grotesk',sans-serif;font-size:clamp(1.6rem,3.2vw,2.4rem);font-weight:600;line-height:1.15;letter-spacing:-.01em;margin-bottom:22px}
+  .lead{color:var(--text-dim);font-size:clamp(1rem,1.5vw,1.15rem);line-height:1.7;max-width:780px;margin-top:16px}
+
+  .grid{display:grid;gap:18px}
+  .cols-2{grid-template-columns:repeat(2,1fr)}
+  .cols-3{grid-template-columns:repeat(3,1fr)}
+  .cols-4{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:900px){.cols-2,.cols-3,.cols-4{grid-template-columns:1fr}}
+
+  .card{position:relative;background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);padding:22px;backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.1);transition:transform .35s ease,border-color .35s ease,box-shadow .35s ease;transform-style:preserve-3d;overflow:hidden}
+  .card::before{content:"";position:absolute;top:0;left:24px;right:24px;height:2px;background:linear-gradient(90deg,var(--route),transparent 70%);opacity:.6}
+  .card:hover{transform:translateY(-5px) rotateX(3deg);border-color:rgba(124,196,255,.4);box-shadow:0 18px 40px rgba(0,0,0,.35),0 0 30px rgba(47,128,237,.12)}
+  .card .tag{display:inline-flex;align-items:center;gap:7px;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--blue-light);margin-bottom:10px;font-weight:600}
+  .card .tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--route);box-shadow:0 0 8px var(--route)}
+  .card h3{font-size:1.1rem;font-weight:600;margin-bottom:8px;font-family:'Space Grotesk',sans-serif}
+  .card p{color:var(--text-dim);font-size:.95rem;line-height:1.6}
+
+  ul.clean{list-style:none;display:flex;flex-direction:column;gap:13px}
+  ul.clean li{display:flex;gap:14px;align-items:flex-start;color:var(--text-dim);line-height:1.6}
+  ul.clean li::before{content:"";flex:none;width:10px;height:10px;margin-top:6px;background:var(--route);clip-path:polygon(50% 0,100% 38%,100% 100%,0 100%,0 38%);box-shadow:0 0 10px var(--route)}
+  ul.clean li b{color:var(--text);font-weight:600}
+
+  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);overflow:hidden;backdrop-filter:blur(14px)}
+  th,td{padding:13px 17px;text-align:left;font-size:.9rem;border-bottom:1px solid var(--card-border)}
+  th{font-family:'Space Grotesk',sans-serif;color:var(--blue-light);font-weight:600;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase}
+  td{color:var(--text-dim)} td b{color:var(--text)}
+  tr:last-child td{border-bottom:none}
+
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.78rem;font-weight:500}
+  .chip.high{background:rgba(193,39,45,.16);color:#FF8A8F}
+  .chip.med{background:rgba(245,158,11,.16);color:#FFD58A}
+  .chip.low{background:rgba(34,197,94,.16);color:var(--green-soft)}
+
+  .cover{justify-content:center}
+  .cover-logo{width:78px;height:78px;border-radius:24px;background:#fff;padding:8px;margin:0 auto 16px;box-shadow:0 20px 50px rgba(47,128,237,.35);animation:logoFloat 5s ease-in-out infinite}
+  @keyframes logoFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-10px) rotate(3deg)}}
+
+  .thanks-wrap{display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px}
+  .thanks-orbit{position:relative;width:124px;height:124px;display:flex;align-items:center;justify-content:center}
+  .thanks-orbit::before{content:"";position:absolute;inset:0;border:1.5px solid rgba(124,196,255,.35);border-radius:50%;animation:spin 14s linear infinite}
+  .thanks-orbit::after{content:"";position:absolute;inset:16px;border:1.5px dashed rgba(76,201,240,.3);border-radius:50%;animation:spin 22s linear infinite reverse}
+  .thanks-orbit .orbit-dot{position:absolute;top:-5px;left:50%;width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green);animation:orbitDot 14s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes orbitDot{from{transform:rotate(0) translateX(62px) rotate(0)}to{transform:rotate(360deg) translateX(62px) rotate(-360deg)}}
+  .thanks-logo{width:84px;height:84px;border-radius:24px;background:#fff;padding:8px;box-shadow:0 0 40px rgba(76,201,240,.4)}
+  .thanks-card{background:linear-gradient(160deg,#F6FAFE,#DCEAF6);border:1px solid rgba(124,196,255,.25);border-radius:28px;padding:14px 24px;box-shadow:0 20px 50px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;animation:heroFloat 4s ease-in-out infinite}
+  .thanks-hero{width:clamp(170px,23vw,220px)}
+  @keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  .thanks-title{font-family:'Space Grotesk',sans-serif;font-size:clamp(2.6rem,6vw,4.6rem);font-weight:800;letter-spacing:-.02em;background:linear-gradient(120deg,#7CC4FF,#4cc9f0,#22C55E,#7CC4FF);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 6s linear infinite;filter:drop-shadow(0 0 22px rgba(76,201,240,.35))}
+  @keyframes shimmer{to{background-position:300% 0}}
+  .thanks-sub{color:var(--text-dim);font-size:clamp(1rem,1.6vw,1.2rem);max-width:620px;line-height:1.7}
+  .thanks-tag{font-family:'Space Grotesk',sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--blue-light);font-size:.78rem}
+  .team-chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .team-chips .chip{background:var(--card);border:1px solid var(--card-border);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.9rem}
+
+  .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
+  .meta .cell{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:12px 16px}
+  .meta .cell span:first-child{display:block;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--blue-light);margin-bottom:5px}
+  .meta .cell span:last-child{color:var(--text);font-weight:500;font-size:.88rem;line-height:1.5}
+  .meta .cell a{color:var(--route);text-decoration:none}
+  .team-row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed var(--card-border);font-size:.88rem}
+  .team-row:last-child{border-bottom:none}
+  .team-row .nm{color:#fff;font-weight:500} .team-row .id{color:#fff;font-family:'Space Grotesk',sans-serif;font-size:.82rem}
+
+  .nav{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:18px}
+  .nav button{width:56px;height:56px;background:none;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;transition:all .25s ease;opacity:.95}
+  .nav button:hover{transform:translateY(-2px);opacity:1}
+  .nav button:disabled{opacity:.28;cursor:default;transform:none}
+  #prev{color:var(--arrow-prev)}
+  #next{color:var(--arrow-next)}
+  .nav .controls-arrow{width:3.4em;height:3.4em;position:relative}
+  .nav .controls-arrow:before,.nav .controls-arrow:after{content:"";position:absolute;top:0;left:0;width:2.4em;height:.46em;background:currentColor;border-radius:.25em;transform-origin:.2em;transition:all .15s ease}
+  .nav .controls-arrow:before{transform:translate(.5em)translateY(1.45em)rotate(45deg)}
+  .nav .controls-arrow:after{transform:translate(.5em)translateY(1.45em)rotate(-45deg)}
+  .nav button:hover .controls-arrow:before{transform:translate(.5em)translateY(1.45em)rotate(40deg)}
+  .nav button:hover .controls-arrow:after{transform:translate(.5em)translateY(1.45em)rotate(-40deg)}
+  #next .controls-arrow{transform:rotate(180deg)}
+  .counter{font-family:'Space Grotesk',sans-serif;font-size:.9rem;color:var(--text-dim);min-width:60px;text-align:center}
+  .counter b{color:var(--text)}
+  .dots{position:fixed;right:30px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:10px}
+  .dots button{width:8px;height:8px;border-radius:50%;border:none;background:rgba(255,255,255,.18);cursor:pointer;transition:all .3s}
+  .dots button.on{background:var(--route);transform:scale(1.5);box-shadow:0 0 10px var(--route)}
+
+  .big-stat{font-family:'Space Grotesk',sans-serif;font-size:clamp(2.2rem,4vw,3rem);font-weight:700;background:linear-gradient(135deg,var(--blue-light),var(--green-soft));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .stat-label{color:var(--text-dim);font-size:.86rem;margin-top:6px}
+
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:start}
+  @media(max-width:900px){.two-col{grid-template-columns:1fr}}
+  .panel-title{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:1.05rem;margin-bottom:16px;display:flex;align-items:center;gap:10px}
+  .panel-title.green{color:var(--green-soft)} .panel-title.red{color:#FF8A8F} .panel-title.blue{color:var(--blue-light)}
+
+  .vs{display:grid;grid-template-columns:1fr auto 1fr;gap:22px;align-items:center;margin-top:10px}
+  .vs-col{background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);padding:26px}
+  .vs-arrow{font-size:2rem;color:var(--route);text-align:center}
+  @media(max-width:900px){.vs{grid-template-columns:1fr}.vs-arrow{transform:rotate(90deg)}}
+
+  .arch{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+  .arch-layer{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:center;background:var(--card);border:1px solid var(--card-border);border-left:3px solid var(--route);border-radius:16px;padding:16px 22px}
+  .arch-layer h3{font-family:'Space Grotesk',sans-serif;font-size:1.02rem;color:var(--blue-light)}
+  .arch-layer p{color:var(--text-dim);font-size:.9rem}
+  .arch-arrow{text-align:center;color:var(--route);font-size:1.2rem;line-height:1}
+  @media(max-width:900px){.arch-layer{grid-template-columns:1fr}}
+
+  .uml{display:flex;flex-direction:column;gap:8px}
+  .cls{background:var(--card);border:1px solid var(--card-border);border-radius:12px;overflow:hidden}
+  .cls .ch{font-family:'Space Grotesk',sans-serif;font-weight:600;text-align:center;padding:7px;border-bottom:1px solid var(--card-border);color:var(--blue-light)}
+  .cls .cm{padding:7px 12px;font-size:.74rem;color:var(--text-dim);line-height:1.55}
+  .cls .cm b{color:var(--text)}
+  .rel{text-align:center;font-size:.72rem;color:var(--green-soft);letter-spacing:.05em}
+
+  .flow{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .f-node{background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:9px 16px;font-size:.85rem;text-align:center;max-width:300px}
+  .f-diamond{width:150px;height:74px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);display:flex;align-items:center;justify-content:center;font-size:.78rem;text-align:center;padding:8px;color:#FFD58A}
+  .f-start,.f-end{width:26px;height:26px;border-radius:50%;background:var(--green)}
+  .f-end{background:transparent;border:3px solid var(--green)}
+  .f-branch{background:rgba(193,39,45,.14);border:1px solid rgba(193,39,45,.35);border-radius:12px;padding:9px 14px;font-size:.78rem;color:#FF8A8F;max-width:200px}
+  .flow-row{display:flex;align-items:center;gap:16px;justify-content:center;width:100%}
+
+  .screens{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .screen{background:var(--card);border:1px solid var(--card-border);border-radius:18px;padding:16px}
+  .screen .ph{height:110px;border-radius:12px;background:linear-gradient(160deg,rgba(47,128,237,.18),rgba(34,197,94,.12));border:1px solid var(--card-border);display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+  .screen h3{font-size:.95rem;font-family:'Space Grotesk',sans-serif;margin-bottom:5px}
+  .screen p{color:var(--text-dim);font-size:.82rem;line-height:1.5}
+
+  .demo-stage{width:100%;background:rgba(10,27,21,.35);border:1px dashed rgba(124,196,255,.35);border-radius:20px;padding:26px;display:flex;flex-direction:column;gap:16px;align-items:flex-start}
+  .demo-stage--compact{padding:18px 22px;gap:12px;margin-top:18px}
+  .demo-stage--compact .demo-form{gap:12px}
+  .demo-stage--compact .row{gap:18px}
+  .demo-form{width:100%;display:flex;flex-direction:column;gap:16px;align-items:flex-start}
+  .row{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+  .demo-stage sakuga-toggle{margin:8px 16px 8px 0}
+  .demo-stage sakuga-button{margin-right:8px}
+  .readout{font-family:'Space Grotesk',sans-serif;font-size:.85em;color:var(--blue-light);background:rgba(76,201,240,.1);border:1px solid rgba(76,201,240,.25);border-radius:12px;padding:12px 16px;min-height:20px;max-width:520px}
+  .demo-link{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:12px 20px;border-radius:14px;background:linear-gradient(135deg,#7CC4FF,#2F80ED);color:#fff;font-weight:600;font-size:.92rem;text-decoration:none;box-shadow:0 10px 24px rgba(47,128,237,.35);transition:all .25s ease}
+  .demo-link:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(47,128,237,.5)}
+
+  .footer-note{position:fixed;bottom:32px;left:32px;z-index:30;font-size:.78rem;color:var(--text-dim);display:flex;align-items:center;gap:8px}
+  .footer-note::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--route);box-shadow:0 0 8px var(--route)}
+  .slide-num{position:fixed;bottom:32px;right:32px;z-index:30;font-family:'Space Grotesk',sans-serif;font-size:.78rem;color:var(--text-dim)}
+  body:fullscreen .topbar{padding:24px 40px}
+  body:fullscreen .slide{padding:10vh 9vw}
+  @media(max-width:700px){.slide{padding:9vh 6vw}.dots{display:none}.footer-note{display:none}.topbar{padding:16px 18px}.meta{grid-template-columns:1fr}.screens{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
+<canvas id="bg3d"></canvas>
+<div class="veil"></div>
+<div id="progress"></div>
+
+<div class="topbar">
+  <div class="brand">
+    <img src="assets/logo.png" alt="MapMinds logo">
+    <div class="name">Map<span>Minds</span><span class="live">Live Route</span></div>
+  </div>
+  <div class="top-actions">
+    <button class="icon-btn" id="fsBtn" aria-label="Toggle fullscreen">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="deck" id="deck">
+
+  <!-- 1. TITLE -->
+  <section class="slide active cover">
+    <img class="cover-logo reveal" src="assets/logo.png" alt="MapMinds logo">
+    <div class="kicker reveal">Zhengzhou University · School of CS &amp; AI · Software Project Management</div>
+    <h1 class="reveal">MapMinds – 3D Interactive<br><span style="background:linear-gradient(135deg,var(--blue-light),var(--green-soft));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">Campus Navigation Map System</span></h1>
+    <div class="meta reveal">
+      <div class="cell" style="grid-column:1/-1">
+        <span>Team Members &amp; Student IDs</span>
+        <div>
+          <div class="team-row"><span class="nm">Nada Oussous</span><span class="id">202480090113</span></div>
+          <div class="team-row"><span class="nm">Md Meharab Hasan</span><span class="id">202380090116</span></div>
+          <div class="team-row"><span class="nm">Mohammed Waqas Madanoor</span><span class="id">202380090120</span></div>
+          <div class="team-row"><span class="nm">Ahanaf Akib Promise</span><span class="id">202380090130</span></div>
+        </div>
+      </div>
+      <div class="cell"><span>Instructor</span><span>Dr. Hussain</span></div>
+      <div class="cell"><span>Course</span><span>Software Project Management</span></div>
+      <div class="cell"><span>Live Demo</span><span><a href="https://mwm.s.gy/mapminds-zzu.com" target="_blank" rel="noopener">mwm.s.gy/mapminds-zzu.com</a></span></div>
+    </div>
+  </section>
+
+  <!-- 2. WHAT IS MAPMINDS -->
+  <section class="slide">
+    <div class="kicker reveal">01 · Overview</div>
+    <h2 class="reveal">What is MapMinds?</h2>
+    <p class="lead reveal">Our project goal was a <b style="color:var(--text)">3D interactive campus map</b> for Zhengzhou University. To make it real on time, we first built a working <b style="color:var(--text)">2D prototype web app</b> with search, maps, routes, QR lookup and bilingual English–Chinese support; the 3D campus view is planned for future versions.</p>
+    <div class="grid cols-3" style="margin-top:30px">
+      <div class="card reveal"><div class="tag">Search &amp; Maps</div><h3>Find any place</h3><p>Search by building name, room number or amenity, with pinyin matching and highlighted markers on an OpenStreetMap base.</p></div>
+      <div class="card reveal"><div class="tag">Routes &amp; GPS</div><h3>Guidance on foot</h3><p>Walking and cycling routes with turn-by-turn steps, live position watching and off-route re-routing.</p></div>
+      <div class="card reveal"><div class="tag">QR &amp; Bilingual</div><h3>Two languages, one tap</h3><p>Scan a campus QR sign to reach a place; the interface and search work in English and Chinese.</p></div>
+    </div>
+  </section>
+
+  <!-- 3. THE PROBLEM -->
+  <section class="slide">
+    <div class="kicker reveal">02 · Problem</div>
+    <h2 class="reveal">Why campus navigation is hard</h2>
+    <div class="grid cols-2" style="margin-top:18px">
+      <div class="card reveal"><div class="tag">Pain point 01</div><h3>Finding a destination</h3><p>Users must locate a building, room or amenity by name, number or category — in either English or Chinese.</p></div>
+      <div class="card reveal"><div class="tag">Pain point 02</div><h3>Following a route</h3><p>A chosen destination needs a clear walking route with turn-by-turn steps, not just a marker on a map.</p></div>
+      <div class="card reveal"><div class="tag">Pain point 03</div><h3>Understanding surroundings</h3><p>Gates, libraries, food, parking, sports grounds, photo spots and medical points must be visible and identifiable.</p></div>
+      <div class="card reveal"><div class="tag">Pain point 04</div><h3>Weak internet</h3><p>Core map and place information should stay usable after a one-time load, even with limited mobile data.</p></div>
+    </div>
+  </section>
+
+  <!-- 4. WHO USES IT -->
+  <section class="slide">
+    <div class="kicker reveal">03 · Audience</div>
+    <h2 class="reveal">Who uses it — and how it helps</h2>
+    <div class="grid cols-4" style="margin-top:18px">
+      <div class="card reveal"><div class="tag">Students</div><h3>Classes &amp; canteens</h3><p>Find classrooms, study spots and food outlets easily.</p></div>
+      <div class="card reveal"><div class="tag">Teachers / staff</div><h3>Reach offices reliably</h3><p>Get to teaching areas and offices without memorising campus.</p></div>
+      <div class="card reveal"><div class="tag">Visitors</div><h3>Explore without local knowledge</h3><p>Find gates, offices and facilities by search, map or QR.</p></div>
+      <div class="card reveal"><div class="tag">Administrators</div><h3>Keep data accurate</h3><p>Authorised maintainers add, edit or remove place records.</p></div>
+    </div>
+    <p class="lead reveal" style="margin-top:24px">Users find their own way around; staff spend less time repeating directions to lost visitors.</p>
+  </section>
+
+  <!-- 5. OBJECTIVES + FRIENDLY UI DEMO -->
+  <section class="slide">
+    <div class="kicker reveal">04 · Objectives</div>
+    <h2 class="reveal">Our project goals</h2>
+    <div class="grid cols-3" style="gap:14px;margin-top:14px">
+      <div class="card reveal"><div class="tag">Goal 1</div><h3>Cover the campus</h3><p>List the main buildings, gates and useful places, with walking paths between them.</p></div>
+      <div class="card reveal"><div class="tag">Goal 2</div><h3>Search and navigate</h3><p>Let users find a place by name or number, then show a clear route with simple steps.</p></div>
+      <div class="card reveal"><div class="tag">Goal 3 · Future</div><h3>Friendly UI everyone enjoys</h3><p>A clean, easy interface any student or visitor can use comfortably; the experience we keep improving.</p></div>
+    </div>
+    <div class="demo-stage demo-stage--compact reveal">
+      <form id="searchForm" class="demo-form">
+        <sakuga-input label="Search campus" type="search" name="place_q" placeholder="Library, canteen, Room 204…"></sakuga-input>
+        <div class="row">
+          <sakuga-toggle label="Offline cache" name="offline" checked></sakuga-toggle>
+          <sakuga-toggle label="Bilingual EN / 中文" name="bilingual" checked></sakuga-toggle>
+          <sakuga-toggle label="Show amenities" name="amenities"></sakuga-toggle>
+          <sakuga-button variant="secondary" type="button" id="clearBtn">Clear</sakuga-button>
+          <sakuga-button type="submit" id="findBtn">Find on map</sakuga-button>
+        </div>
+      </form>
+      <div class="readout" id="searchOut">Type a place to search the campus map.</div>
+    </div>
+  </section>
+
+  <!-- 6. SCOPE -->
+  <section class="slide">
+    <div class="kicker reveal">05 · Scope</div>
+    <h2 class="reveal">What we built vs. what we did not</h2>
+    <div class="two-col" style="margin-top:6px">
+      <div class="reveal">
+        <div class="panel-title green">✓ In Scope</div>
+        <ul class="clean">
+          <li><b>Search</b> by name, room number or amenity category</li>
+          <li><b>Walking &amp; cycling routes</b> with turn-by-turn steps</li>
+          <li><b>Interactive map</b> with zoom, pan, filters and markers</li>
+          <li><b>Amenity markers</b> and per-place detail cards</li>
+          <li><b>Admin access</b> to add, edit and remove place records</li>
+          <li><b>Bilingual</b> English–Chinese browser prototype</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="panel-title red">✕ Out of Scope</div>
+        <ul class="clean">
+          <li><b>Native iOS / Android apps</b> — delivered as a browser PWA only</li>
+          <li><b>3D interiors &amp; indoor positioning</b> with beacons or sensors</li>
+          <li><b>Real-time data</b>: shuttle times, crowd levels, availability, timetables</li>
+          <li><b>Public accounts, reviews, comments</b> and social features</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. OLD WAY VS NEW WAY -->
+  <section class="slide">
+    <div class="kicker reveal">06 · Before / After</div>
+    <h2 class="reveal">Old way vs. new way</h2>
+    <div class="vs">
+      <div class="vs-col reveal">
+        <div class="panel-title red">Old way</div>
+        <ul class="clean">
+          <li><b>Paper maps</b> and static signs that don't update</li>
+          <li><b>Asking staff</b> repeatedly for directions</li>
+          <li>Generic consumer maps missing fine-grained campus context</li>
+          <li>No route steps, no offline help, no bilingual search</li>
+        </ul>
+      </div>
+      <div class="vs-arrow reveal">→</div>
+      <div class="vs-col reveal">
+        <div class="panel-title green">New way</div>
+        <ul class="clean">
+          <li><b>One searchable campus-specific navigator</b> on phone or laptop</li>
+          <li>Matching place, marker and step-by-step route in seconds</li>
+          <li>Amenity filters, place details and QR lookup</li>
+          <li>Bilingual search, offline caching, admin-updated data</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. WHAT CHANGED FROM PROPOSAL -->
+  <section class="slide">
+    <div class="kicker reveal">07 · Reconciliation</div>
+    <h2 class="reveal">What changed from the proposal</h2>
+    <table class="reveal" style="margin-top:8px">
+      <thead><tr><th>Aspect</th><th>Originally Proposed</th><th>Actually Implemented</th></tr></thead>
+      <tbody>
+        <tr><td><b>Map dimension</b></td><td>3D campus models, zoom &amp; rotation</td><td>2D interactive map on Leaflet with OpenStreetMap tiles</td></tr>
+        <tr><td><b>Map engine</b></td><td>Three.js in the browser</td><td>Leaflet JavaScript library</td></tr>
+        <tr><td><b>Routing</b></td><td>Local graph, Dijkstra's algorithm</td><td>Public OSRM foot/bike servers, Valhalla fallback</td></tr>
+        <tr><td><b>Language &amp; lookup</b></td><td>English interface, building/room search</td><td>Bilingual EN/ZH + pinyin matching, QR-code lookup</td></tr>
+        <tr><td><b>Platform</b></td><td>Browser prototype</td><td>Browser PWA with offline tile caching</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 9. HOW WE MANAGED THE PROJECT -->
+  <section class="slide">
+    <div class="kicker reveal">08 · Project Management</div>
+    <h2 class="reveal">How we managed the project</h2>
+    <p class="lead reveal">We kept it simple: a short plan, weekly check-ins, and one clear step after another. Each week we reviewed what was done, fixed what was behind, and updated the plan.</p>
+    <div class="grid cols-4" style="margin-top:24px">
+      <div class="card reveal"><div class="tag">Step 1 · Plan</div><h3>Agree the goal</h3><p>We wrote down what MapMinds should do, the main scope and the checkpoints we needed to reach.</p></div>
+      <div class="card reveal"><div class="tag">Step 2 · Build</div><h3>Make the prototype</h3><p>We collected places, built the map, search and routes together, sharing progress each week.</p></div>
+      <div class="card reveal"><div class="tag">Step 3 · Test</div><h3>Check it works</h3><p>We tested search, routes and the map, fixed issues found, and asked pilot users to try it.</p></div>
+      <div class="card reveal"><div class="tag">Step 4 · Review &amp; deliver</div><h3>Wrap up and improve</h3><p>We reviewed the results against our goals, finished the documentation, and listed what to improve next.</p></div>
+    </div>
+  </section>
+
+  <!-- 10. REQUIREMENTS -->
+  <section class="slide">
+    <div class="kicker reveal">09 · Requirements</div>
+    <h2 class="reveal">What the system must do — and how well</h2>
+    <div class="two-col" style="margin-top:6px">
+      <div class="reveal">
+        <div class="panel-title blue">Functional Needs</div>
+        <ul class="clean">
+          <li><b>Search</b> a place by name, room number or category</li>
+          <li><b>View a route</b> with line, distance, duration and steps</li>
+          <li><b>Explore the map</b>: pan, zoom, amenity filters, place details</li>
+          <li><b>Admin management</b>: login, add / edit / delete locations</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="panel-title green">Quality Needs</div>
+        <div class="grid" style="gap:14px">
+          <div class="card"><h3>NFR1 · Data accuracy</h3><p>Location data accurate and checked before each release.</p></div>
+          <div class="card"><h3>NFR2 · Usability</h3><p>Interface easy for first-time users.</p></div>
+          <div class="card"><h3>NFR3 · Performance</h3><p>Runs smoothly on ordinary laptops and phones.</p></div>
+          <div class="card"><h3>NFR4 · Security &amp; offline</h3><p>Only admins edit data; core map and places work offline.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. SYSTEM ARCHITECTURE -->
+  <section class="slide">
+    <div class="kicker reveal">10 · Architecture</div>
+    <h2 class="reveal">How it works</h2>
+    <div class="arch reveal">
+      <div class="arch-layer"><h3>Browser app</h3><p>The page you open on a phone or laptop — search box, filters, place cards, route panel and settings.</p></div>
+      <div class="arch-arrow">↓</div>
+      <div class="arch-layer"><h3>Leaflet · OpenStreetMap</h3><p>The interactive 2D map that draws tiles, markers and amenity filters.</p></div>
+      <div class="arch-arrow">↓</div>
+      <div class="arch-layer"><h3>Routing service</h3><p>Calculates the walking and cycling route, with a backup routing endpoint if the main one is busy.</p></div>
+      <div class="arch-arrow">↓</div>
+      <div class="arch-layer"><h3>Supabase database</h3><p>Stores the place records; a curated local list is kept alongside, with optional map-data enrichment.</p></div>
+      <div class="arch-arrow">↺</div>
+      <div class="arch-layer"><h3>Offline caching</h3><p>The service worker saves the app and recent map tiles, so basic places still work with no network.</p></div>
+    </div>
+  </section>
+
+  <!-- 12. USE CASES -->
+  <section class="slide">
+    <div class="kicker reveal">11 · Use Cases</div>
+    <h2 class="reveal">How people interact with the system</h2>
+    <div class="two-col" style="margin-top:6px">
+      <div class="reveal">
+        <div class="panel-title blue">What people can do</div>
+        <ul class="clean">
+          <li><b>Students &amp; visitors</b> — search a building or place by name</li>
+          <li><b>Students &amp; visitors</b> — search a room by number, and get a match or a not-found message</li>
+          <li><b>Students &amp; visitors</b> — view the route with distance, time and simple steps</li>
+          <li><b>Students &amp; visitors</b> — browse the map, filter amenities and open place details</li>
+          <li><b>Administrator</b> — log in, then add, edit or remove places</li>
+        </ul>
+        <a class="demo-link" href="https://mwm.s.gy/mapminds-zzu.com" target="_blank" rel="noopener">Open the live deployment ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13. UML -->
+  <section class="slide">
+    <div class="kicker reveal">12 · Design at a Glance</div>
+    <h2 class="reveal">UML: class model &amp; search-flow activity</h2>
+    <div class="two-col">
+      <div class="reveal">
+        <div class="panel-title blue">Class diagram</div>
+        <div class="uml">
+          <div class="cls"><div class="ch">User</div><div class="cm"><b>+</b> userId:int, name:string<br><b>+</b> searchBuilding() · searchRoom() · viewRoute() · exploreMap()</div></div>
+          <div class="rel">1 ── requests ── *</div>
+          <div class="cls"><div class="ch">Route</div><div class="cm"><b>+</b> routeId:int, startPoint:string, distance:float<br><b>+</b> calculatePath() · displayRoute()</div></div>
+          <div class="rel">* ── leads to ── 1</div>
+          <div class="cls"><div class="ch">Room</div><div class="cm"><b>+</b> roomNumber:string, floor:int, roomType:string · getLocation()</div></div>
+          <div class="rel">Building contains Room · has nearby Amenity · Administrator manages Building</div>
+          <div class="cls"><div class="ch">Building · Amenity · Administrator</div><div class="cm"><b>Building</b>: buildingId, name, floors · <b>Amenity</b>: amenityId, name, category · <b>Administrator</b>: adminId, username, password — login(), add/edit/deleteLocation()</div></div>
+        </div>
+      </div>
+      <div class="reveal">
+        <div class="panel-title blue">Activity: search place &amp; view route</div>
+        <div class="flow">
+          <div class="f-start"></div>
+          <div class="f-node">User opens the campus map</div>
+          <div class="f-node">User enters the room / place number</div>
+          <div class="flow-row"><div class="f-diamond">Valid number?</div><div class="f-branch">No → invalid input message, re-enter</div></div>
+          <div class="f-node">System searches the records</div>
+          <div class="flow-row"><div class="f-diamond">Place found?</div><div class="f-branch">No → not-found message</div></div>
+          <div class="f-node">Detects location · calculates path</div>
+          <div class="flow-row"><div class="f-diamond">Route available?</div><div class="f-branch">No → route unavailable message</div></div>
+          <div class="f-node">Shows the route · user follows it</div>
+          <div class="f-end"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14. DATA & INTERFACE -->
+  <section class="slide">
+    <div class="kicker reveal">13 · Data &amp; Interface</div>
+    <h2 class="reveal">Place records, QR mapping &amp; key screens</h2>
+    <div class="two-col" style="margin-bottom:18px">
+      <div class="reveal">
+        <div class="panel-title blue">Place record fields</div>
+        <table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><b>id · code</b></td><td>Stable ID; short campus code used by QR signs</td></tr>
+            <tr><td><b>en · zh</b></td><td>English and Chinese names</td></tr>
+            <tr><td><b>category</b></td><td>gate, library, food, parking, sports, photo, medical, bus, building</td></tr>
+            <tr><td><b>lat / lon</b></td><td>Coordinates on the map</td></tr>
+            <tr><td><b>aliases · photos</b></td><td>Alternative names for search; optional images</td></tr>
+          </tbody>
+        </table>
+        <p class="lead" style="margin-top:12px;font-size:.88rem">A local graph (<i>campus-graph.json</i>) maps QR identifiers to place IDs; it accepts QR codes, deep links and bare IDs.</p>
+      </div>
+      <div class="reveal">
+        <div class="screens">
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg></div><h3>Home</h3><p>Place count, category shortcuts, one-tap amenity groups.</p></div>
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M9 4l6 3v13l-6-3zM15 7l6 3M9 14l-6 3"/></svg></div><h3>Map</h3><p>Zoom, pan, markers and amenity filters.</p></div>
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg></div><h3>Search results</h3><p>Name, number, pinyin and QR matches listed with markers.</p></div>
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M12 21s-7-5.5-7-10a7 7 0 0114 0c0 4.5-7 10-7 10z"/></svg></div><h3>Place details</h3><p>Name, category, directions, save and share actions.</p></div>
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M4 19l6-6 4 4 6-8"/><circle cx="4" cy="19" r="1.5"/></svg></div><h3>Route preview</h3><p>Mode, distance, duration and turn-step list.</p></div>
+          <div class="screen"><div class="ph"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#7CC4FF" stroke-width="2"><path d="M3 7h18M3 12h18M3 17h12"/><circle cx="19" cy="17" r="2"/></svg></div><h3>Admin dashboard</h3><p>Login-protected place and photo management.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 15. TESTING, LIMITATIONS & NEXT STEPS -->
+  <section class="slide">
+    <div class="kicker reveal">14 · QA · Limits · Roadmap</div>
+    <h2 class="reveal">Testing, limitations &amp; next steps</h2>
+    <div class="two-col" style="margin-top:6px">
+      <div class="reveal">
+        <div class="panel-title green">What was tested · what works</div>
+        <ul class="clean">
+          <li><b>Functional tests</b> for search, route, map, admin and QR lookup; 95% planned to pass</li>
+          <li><b>Pilot target</b>: 80% of users find a room in under two minutes</li>
+          <li><b>Performance</b>: map loads within five seconds on laptop and phone</li>
+          <li>Offline shell and tiles load; saved place data available with no network</li>
+        </ul>
+        <div class="panel-title red" style="margin-top:20px">Current limitations</div>
+        <ul class="clean">
+          <li>2D rendering — no true 3D building models; no indoor positioning</li>
+          <li>Depends on public OSRM / Valhalla / OSM services</li>
+          <li>No real-time shuttle, crowd or availability data; PWA only, no native apps</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <div class="panel-title blue">Future improvements</div>
+        <ul class="clean">
+          <li><b>True 3D campus view</b> with modelled buildings, zoom and rotation</li>
+          <li><b>Indoor navigation</b>: floor plans, room-level positioning and interior routes</li>
+          <li><b>Real-time info</b>: shuttle times, crowd levels, room availability</li>
+          <li><b>Native mobile apps</b> with offline maps and system location</li>
+          <li><b>User accounts</b>: favourites, recent places, optional feedback</li>
+          <li><b>Self-hosted routing</b> and offline route graphs</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 16. THANK YOU -->
+  <section class="slide cover thanks">
+    <div class="thanks-wrap">
+      <div class="thanks-card reveal">
+        <img class="thanks-hero" src="assets/thankyou.png" alt="Cartoon holding a Thank You sign">
+      </div>
+      <div class="thanks-tag reveal">MapMinds · Software Project Management · Zhengzhou University</div>
+      <p class="thanks-sub reveal">Our campus navigation prototype is ready to explore — search a place, follow a route, and see how MapMinds guides every step across campus.</p>
+      <div class="team-chips reveal">
+        <span class="chip">Nada Oussous</span>
+        <span class="chip">Md Meharab Hasan</span>
+        <span class="chip">Mohammed Waqas Madanoor</span>
+        <span class="chip">Ahanaf Akib Promise</span>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="nav">
+  <button id="prev" aria-label="Previous slide"><div class="controls-arrow"></div></button>
+  <div class="counter"><b id="cur">1</b> / <span id="tot">16</span></div>
+  <button id="next" aria-label="Next slide"><div class="controls-arrow"></div></button>
+</div>
+<div class="dots" id="dots"></div>
+<div class="footer-note">MapMinds · SPM Final Project · Zhengzhou University</div>
+<div class="slide-num" id="slideNum">01 / 15</div>
+
+<script src="vendor/input.js"></script>
+<script src="vendor/toggle.js"></script>
+<script src="vendor/button.js"></script>
+<script>
+(function(){
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let idx = 0;
+
+  const dotsWrap = document.getElementById('dots');
+  slides.forEach((_,i)=>{
+    const b=document.createElement('button');
+    if(i===0)b.classList.add('on');
+    b.addEventListener('click',()=>go(i));
+    dotsWrap.appendChild(b);
+  });
+  const dots=Array.from(dotsWrap.children);
+
+  function render(){
+    slides.forEach((s,i)=>{
+      s.classList.remove('active','exit-left');
+      if(i===idx)s.classList.add('active');
+      else if(i<idx)s.classList.add('exit-left');
+    });
+    dots.forEach((d,i)=>d.classList.toggle('on',i===idx));
+    document.getElementById('cur').textContent=idx+1;
+    document.getElementById('tot').textContent=total;
+    document.getElementById('prev').disabled=idx===0;
+    document.getElementById('next').disabled=idx===total-1;
+    document.getElementById('slideNum').textContent=String(idx+1).padStart(2,'0')+' / '+total;
+    document.getElementById('progress').style.width=((idx+1)/total*100)+'%';
+  }
+  function go(n){ idx=Math.max(0,Math.min(total-1,n)); render(); }
+  document.getElementById('prev').addEventListener('click',()=>go(idx-1));
+  document.getElementById('next').addEventListener('click',()=>go(idx+1));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')go(idx+1);
+    if(e.key==='ArrowLeft'||e.key==='PageUp')go(idx-1);
+    if(e.key==='Home')go(0);
+    if(e.key==='End')go(total-1);
+    if(e.key==='f'||e.key==='F')toggleFs();
+  });
+  let sx=0;
+  document.addEventListener('touchstart',e=>sx=e.touches[0].clientX);
+  document.addEventListener('touchend',e=>{
+    const dx=e.changedTouches[0].clientX-sx;
+    if(dx<-50)go(idx+1); if(dx>50)go(idx-1);
+  });
+  function toggleFs(){
+    if(!document.fullscreenElement){document.documentElement.requestFullscreen().catch(()=>{});}
+    else{document.exitFullscreen();}
+  }
+  document.getElementById('fsBtn').addEventListener('click',toggleFs);
+
+  const form=document.getElementById('searchForm');
+  const out=document.getElementById('searchOut');
+  const q=form.querySelector('[name=place_q]');
+  const toggles=[...form.querySelectorAll('sakuga-toggle')];
+  const findBtn=document.getElementById('findBtn');
+  const clearBtn=document.getElementById('clearBtn');
+  function flags(){ return toggles.filter(t=>t.checked).map(t=>t.getAttribute('label')); }
+  function refresh(){
+    const f=flags();
+    out.textContent = q.value
+      ? `Searching “${q.value}”${f.length?' · filters: '+f.join(', '):''}`
+      : 'Type a place to search the campus map.';
+  }
+  q.addEventListener('input',refresh);
+  toggles.forEach(t=>t.addEventListener('change',refresh));
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!q.value.trim()){ out.textContent='Type a place first, then tap Find on map.'; return; }
+    setTimeout(()=>{ findBtn.done(); out.textContent=`Route ready to “${q.value}”${flags().length?' · '+flags().join(', '):''}.`; },600);
+  });
+  clearBtn.addEventListener('click',()=>{ form.reset(); q.value=''; refresh(); });
+  refresh();
+
+  render();
+})();
+</script>
+<script src="https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+if(window.THREE){
+(function(){
+  const canvas=document.getElementById('bg3d');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  scene.fog=new THREE.Fog(0x070D18,8,28);
+  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,100);
+  camera.position.set(0,3,9);
+
+  const grid=new THREE.GridHelper(44,44,0x4cc9f0,0x1d2f47);
+  grid.position.y=-2.2; grid.material.opacity=.18; grid.material.transparent=true; scene.add(grid);
+
+  const routePts=[
+    new THREE.Vector3(-9,-1.6,-3),new THREE.Vector3(-6,-1.6, 1),new THREE.Vector3(-3,-1.6,-2),
+    new THREE.Vector3( 0,-1.6, 2),new THREE.Vector3( 3,-1.6,-1),new THREE.Vector3( 6,-1.6, 2),
+    new THREE.Vector3( 9,-1.6,-2)];
+  const curve=new THREE.CatmullRomCurve3(routePts);
+
+  const tubeGeo=new THREE.TubeGeometry(curve,120,.045,8,false);
+  scene.add(new THREE.Mesh(tubeGeo,new THREE.MeshBasicMaterial({color:0x4cc9f0,transparent:true,opacity:.55})));
+  const linePts=curve.getPoints(160);
+  const dashMat=new THREE.LineDashedMaterial({color:0x7CC4FF,dashSize:.35,gapSize:.22,transparent:true,opacity:.8});
+  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(linePts),dashMat));
+
+  const waypoints=[];
+  const wpGeo=new THREE.OctahedronGeometry(.18,0);
+  const wpBlue=new THREE.MeshBasicMaterial({color:0x2F80ED,wireframe:true,transparent:true,opacity:.85});
+  const wpGreen=new THREE.MeshBasicMaterial({color:0x22C55E,wireframe:true,transparent:true,opacity:.85});
+  for(let i=0;i<7;i++){
+    const p=curve.getPoint(i/6);
+    const m=new THREE.Mesh(wpGeo, i===0||i===6?wpGreen:wpBlue);
+    m.position.copy(p); m.userData.phase=Math.random()*Math.PI*2;
+    scene.add(m); waypoints.push(m);
+  }
+  const gpsDot=new THREE.Mesh(new THREE.SphereGeometry(.13,16,16),new THREE.MeshBasicMaterial({color:0xffffff}));
+  scene.add(gpsDot);
+  const halo=new THREE.Mesh(new THREE.SphereGeometry(.3,16,16),new THREE.MeshBasicMaterial({color:0x4cc9f0,transparent:true,opacity:.25}));
+  scene.add(halo);
+
+  const compass=new THREE.Group();
+  const ringGeo=new THREE.TorusGeometry(1.1,.02,8,60);
+  const ringMat=new THREE.MeshBasicMaterial({color:0x7CC4FF,transparent:true,opacity:.35});
+  compass.add(new THREE.Mesh(ringGeo,ringMat));
+  for(let i=0;i<4;i++){
+    const tick=new THREE.Mesh(new THREE.BoxGeometry(.04,.18,.04),ringMat);
+    const a=i*Math.PI/2; tick.position.set(Math.cos(a)*1.1,Math.sin(a)*1.1,0); tick.rotation.z=a; compass.add(tick);
+  }
+  compass.position.set(5.5,1.6,-3); compass.scale.setScalar(.8); scene.add(compass);
+
+  const pGeo=new THREE.BufferGeometry();
+  const pCount=120; const pos=new Float32Array(pCount*3);
+  for(let i=0;i<pCount;i++){ pos[i*3]=(Math.random()-.5)*24; pos[i*3+1]=Math.random()*6-1.5; pos[i*3+2]=(Math.random()-.5)*12-2; }
+  pGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(pGeo,new THREE.PointsMaterial({color:0x7CC4FF,size:.035,transparent:true,opacity:.5})));
+
+  let mx=0,my=0;
+  addEventListener('mousemove',e=>{ mx=(e.clientX/innerWidth-.5); my=(e.clientY/innerHeight-.5); });
+  function resize(){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
+  addEventListener('resize',resize); resize();
+
+  const clock=new THREE.Clock();
+  (function animate(){
+    requestAnimationFrame(animate);
+    const t=clock.getElapsedTime();
+    const u=(t*.08)%1; const p=curve.getPoint(u);
+    gpsDot.position.copy(p); halo.position.copy(p);
+    halo.scale.setScalar(1+Math.sin(t*4)*.25);
+    dashMat.dashOffset=-t*.6;
+    waypoints.forEach((w,i)=>{ const s=1+Math.sin(t*2+w.userData.phase)*.18; w.scale.setScalar(s); w.rotation.y=t*.8+i; });
+    compass.rotation.z=t*.25; compass.position.y=1.6+Math.sin(t*.6)*.15;
+    camera.position.x+=(mx*1.6-camera.position.x)*.04;
+    camera.position.y+=(3-my*1.2-camera.position.y)*.04;
+    camera.lookAt(0,0,0);
+    renderer.render(scene,camera);
+  })();
+})();
+}
+</script>
+</body>
+</html>
